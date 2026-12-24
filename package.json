@@ -36,8 +36,9 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-strip-types src/lib/*.test.ts",
-    "sync-data": "node scripts/sync-data.mjs"
+    "test": "node --test --experimental-strip-types src/lib/*.test.ts src/engine/*.test.mjs",
+    "sync-data": "node scripts/sync-data.mjs",
+    "sync-search": "node scripts/sync-search-engine.mjs"
   },
   "private": true
 }
