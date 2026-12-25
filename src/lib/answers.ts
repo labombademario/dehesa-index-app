@@ -15,7 +15,7 @@ export interface Answer {
   kind: string; heading?: string; cards?: AnswerCard[]; notes?: string[]; y12?: boolean;
   link?: { href: string; label: string } | null;
   cites?: AnswerCard[];
-  intent?: { kind?: string; product?: string | null; q?: string };
+  intent?: { kind?: string; q?: string; follow?: string };
 }
 
 const mem: Record<string, { at: number; body: Promise<any> }> = {};
@@ -39,7 +39,20 @@ function json(path: string): Promise<any> {
   return body;
 }
 
-let prev: { query: string } | null = null;   // para «¿y el año pasado?»
+// previsión de un pueblo de España: la da el Worker de la web, igual que en dehesaindex.com
+async function town(id: string | number): Promise<any> {
+  const n = String(id);
+  if (!/^\d+$/.test(n)) throw new Error('pueblo no válido: ' + n);
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const r = await fetch('https://dehesaindex.com/api/tiempo?id=' + n, { signal: ctrl.signal });
+    if (!r.ok) throw new Error('tiempo ' + r.status);
+    return parseJson(await r.text());
+  } finally { clearTimeout(t); }
+}
+
+let prev: { query: string } | null = null;   // para «¿y en Aragón?»
 
 export async function ask(query: string, lang: Lang): Promise<Answer | null> {
   if (query.trim().length < 3) return null;
@@ -48,10 +61,9 @@ export async function ask(query: string, lang: Lang): Promise<Answer | null> {
   try {
     const idx = await json('search-index.json');
     await engine.loadLabels(lang);
-    const env = { products: engine.answers.productsFrom(idx.entries), tokScore: engine.tokScore, href: (u: string) => u, provider: { json }, prev };
+    const env = { products: engine.answers.productsFrom(idx.entries), tokScore: engine.tokScore, href: (u: string) => u, provider: { json }, town, prev };
     const a: Answer | null = await engine.answers.answer(query, lang, env);
-    const i = a?.intent;
-    if (i?.q && i.product && (i.kind === 'price' || i.kind === 'change')) prev = { query: i.q };
+    if (a) prev = { query: a.intent?.follow || a.intent?.q || query };
     return a;
   } catch { return null; }
 }

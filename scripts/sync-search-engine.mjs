@@ -6,7 +6,7 @@ import path from 'node:path';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const WEB = path.resolve(process.argv[2] || path.join(ROOT, '../dehesa-index'));
 const OUT = path.join(ROOT, 'src/engine/web');
-const FILES = ['answers.js', 'answers-more.js', 'answers-world.js', 'answers-data.js', 'region-names.js', 'usda-calendar.js', 'label-tl.js'];
+const FILES = ['answers.js', 'answers-more.js', 'answers-world.js', 'answers-data.js', 'answers-extra.js', 'answers-farm.js', 'region-names.js', 'usda-calendar.js', 'label-tl.js'];
 const HEAD = '// COPIA de la web (js/{f}). No editar aquí: cambia la web y ejecuta `npm run sync-search`.\n';
 
 fs.mkdirSync(OUT, { recursive: true });
