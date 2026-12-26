@@ -956,17 +956,48 @@
       return { kind: 'country', heading: pname(i.product, lang) + ' · ' + names.join(' / '), cards: cards, notes: [tx(lang).notComp], link: { href: cards[0].href, label: tx(lang).countryLink }, intent: { kind: 'country', product: i.product.slug, regions: [], states: [], countries: i.countries, full: false } };
     });
   }
+  // En inglés, francés e italiano: si la frase se reconoce entera, se responde como su equivalente en español, en el idioma original
   function answer(query, lang, env) {
     lang = LANGS.indexOf(lang) >= 0 ? lang : 'es';
+    var T2 = TRAD || root.DehesaAnswersLang, cq = null;
+    if (lang !== 'es' && T2) { try { cq = T2.canon(query, lang, helpers(lang, env), MORE || root.DehesaAnswersMore); } catch (e) { cq = null; } }
+    var ok = function (a) { return a && lang !== 'es' && T2 && T2.wrong(query, a, helpers(lang, env)) ? null : a; };
+    if (!cq) return Promise.resolve(native(query, lang, env)).then(ok);
+    var e4 = {}; Object.keys(env).forEach(function (k) { e4[k] = env[k]; }); e4.noFix = true; e4.prev = null;
+    var full = function (a) { return !!(a && a.cards && a.cards.length); };
+    var mine = eunat(cq, lang, e4, function () { return route(cq, lang, e4); }).then(function (a) { if (a && a.intent) a.intent.q = cq; return a || retry(cq, 'es', lang, env); }).then(ok);
+    return mine.then(function (a) {
+      if (full(a)) { a.intent.q = query; return a; }
+      return Promise.resolve(native(query, lang, env)).then(ok).then(function (b) { if (full(b) || !a) return b; a.intent.q = query; return a; });
+    });
+  }
+  // otra forma de preguntar lo mismo («a cómo va», «¿vendo?»): qlang es el idioma de la frase, lang el de la respuesta
+  function retry(query, qlang, lang, env) {
+    var FA = FARM || root.DehesaAnswersFarm, alt = null;
+    if (!FA) return null;
+    try { alt = FA.rephrase(query, lang, helpers(lang, env), qlang); } catch (e) { alt = null; }
+    if (!alt) return null;
+    var e3 = {}; Object.keys(env).forEach(function (k) { e3[k] = env[k]; }); e3.noFix = true;
+    return Promise.resolve(route(alt.q, lang, e3)).then(function (a) {
+      if (!a) return null;
+      if (alt.note) (a.notes = a.notes || []).unshift(alt.note);
+      a.intent.q = alt.q; return a;
+    });
+  }
+  function native(query, lang, env) {
     var run = route(query, lang, env), FA = FARM || root.DehesaAnswersFarm;
+    if (lang === 'es') { var first = run; run = eunat(query, lang, env, function () { return first || Promise.resolve(null); }).then(function (a) { if (a && a.intent && !a.intent.q) a.intent.q = query; return a; }); }
     if (!FA || env.noFix) return run || Promise.resolve(null);
     return Promise.resolve(run).then(function (r) {
       if (r) return r;
+      return Promise.resolve(retry(query, lang, lang, env)).then(function (a) { return a || typo(); });
+    });
+    function typo() {
       var q2 = null; try { q2 = FA.fix(query, helpers(lang, env), vocabOf(env)); } catch (e) { q2 = null; }
       if (!q2) return null;
       var e2 = {}; Object.keys(env).forEach(function (k) { e2[k] = env[k]; }); e2.noFix = true;
       return Promise.resolve(route(q2, lang, e2)).then(function (a) { if (a) { (a.notes = a.notes || []).unshift(FA.understood(q2, lang)); if (a.intent && !a.intent.q) a.intent.q = q2; } return a; });
-    });
+    }
   }
   function vocabOf(env) {
     if (env._vocab) return env._vocab;
@@ -975,6 +1006,29 @@
     var M = MORE || root.DehesaAnswersMore;
     if (M && M._) { ['CCAA', 'PROV'].forEach(function (k) { var o = M._[k]; if (o) Object.keys(o).forEach(function (id) { out = out.concat(toks(k === 'CCAA' ? o[id][0][0] : o[id][1])); }); }); }
     env._vocab = out; return out;
+  }
+  // Eurostat por país. España y Alemania tienen fuentes propias: ahí solo si no hay otra respuesta
+  function eunat(cq, lang, env, run) {
+    var E = EUNAT || root.DehesaAnswersEu, I = E && E.parse(cq, helpers(lang, env));
+    var full = function (a) { return !!(a && a.cards && a.cards.length); };
+    // «producción de carne de cordero en Aragón»: por comunidad lo que se publica es el sacrificio
+    var meat = !I && helpers(lang, env).norm(cq).match(/^produccion de (?:carne de )?(vacuno|ternera|cordero|cerdo) en (.+)$/);
+    if (meat) return Promise.resolve(run()).then(function (a) {
+      if (full(a)) return a;
+      return Promise.resolve(route('sacrificio de ' + meat[1] + ' en ' + meat[2], lang, env)).then(function (b) { return full(b) ? b : a; });
+    });
+    // «dónde se produce más fresa»: sin dato mundial, queda el reparto por provincias de España (la tarjeta lo dice)
+    var top = !I && helpers(lang, env).norm(cq).match(/^donde se produce mas (?:el |la )?(.+)$/);
+    if (top && !/ en /.test(' ' + top[1] + ' ')) return Promise.resolve(run()).then(function (a) {
+      if (full(a)) return a;
+      return Promise.resolve(route('en que provincia se produce mas ' + top[1], lang, env)).then(function (b) { return full(b) ? b : a; });
+    });
+    if (!I) return run();
+    var own = I.cc === 'ES' || (I.cc === 'DE' && I.k !== 'herd'), mine = function () { return E.answer(cq, lang, helpers(lang, env)) || Promise.resolve(null); };
+    return Promise.resolve(own ? run() : mine()).then(function (a) {
+      if (full(a)) return a;
+      return Promise.resolve(own ? mine() : run()).then(function (b) { return full(b) || !a ? b : a; });
+    });
   }
   function route(query, lang, env) {
     var X = EXTRA || root.DehesaAnswersExtra;
@@ -1085,7 +1139,7 @@
     return h + '</div>';
   }
 
-  var MORE = typeof module !== 'undefined' && module.exports && typeof require === 'function' ? require('./answers-more.js') : null, WORLD = MORE ? require('./answers-world.js') : null, DATA = MORE ? require('./answers-data.js') : null, FARM = MORE ? require('./answers-farm.js') : null, EXTRA = MORE ? require('./answers-extra.js') : null;
+  var MORE = typeof module !== 'undefined' && module.exports && typeof require === 'function' ? require('./answers-more.js') : null, WORLD = MORE ? require('./answers-world.js') : null, DATA = MORE ? require('./answers-data.js') : null, FARM = MORE ? require('./answers-farm.js') : null, TRAD = MORE ? require('./answers-lang.js') : null, EUNAT = MORE ? require('./answers-eu.js') : null, EXTRA = MORE ? require('./answers-extra.js') : null;
   var API = { answer: answer, parse: parse, render: render, productsFrom: productsFrom, _norm: norm, _yoy: yoy };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.DehesaAnswers = API;
 })(typeof window !== 'undefined' ? window : globalThis);
