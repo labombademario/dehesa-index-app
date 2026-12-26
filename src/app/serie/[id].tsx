@@ -8,6 +8,8 @@ import { Screen, Card, Row, Button, Note, SectionTitle, Change, OfficialBadge, t
 import { C, changeColor } from '../../lib/theme';
 import { RangeChart } from '../../components/RangeChart';
 import { loadPriceHistory } from '../../lib/api';
+import { PriceView } from '../../components/PriceView';
+import { CropCalendar } from '../../components/CropCalendar';
 import { num, pct, date } from '../../lib/format';
 import { Chips } from '../../components/Chips';
 import { webJson } from '../../lib/fv';
@@ -66,6 +68,8 @@ export default function Serie() {
       </> : null}
       {p.stale && !selP ? <Note>{t('staleData', date(p.date, L))}</Note> : null}
       <RangeChart key={selP ? selP.province : 'd'} points={shownPts} unit={p.unit[L]} label={p.name[L]} width={width - 32 - 28 - 2} load={selP ? undefined : () => loadPriceHistory(p.id, p.date)} />
+      <PriceView key={'pv' + p.id + (selP?.province ?? '')} points={shownPts} width={width - 32 - 28 - 2} load={selP ? undefined : () => loadPriceHistory(p.id, p.date)} />
+      {p.place.es.includes('España') ? <CropCalendar key={p.product} product={p.product} /> : null}
       <Card>
         <Row first title={t('source')} right={srcName(p.sourceName, L)} />
         <Row title={t('lastData')} right={date(shownDate, L)} />

@@ -7,6 +7,8 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useApp } from '../../lib/store';
 import { Screen, Card, Row, Note, Segmented, SectionTitle } from '../../components/ui';
 import { RangeChart } from '../../components/RangeChart';
+import { PriceView } from '../../components/PriceView';
+import { CropCalendar } from '../../components/CropCalendar';
 import { C } from '../../lib/theme';
 import { num, date as fmtDate, pct } from '../../lib/format';
 import { loadFv, loadEuSeries, loadPerc, loadCrops, loadFarm, countryName, stageName, variantName, type FvProduct, type CropsDoc, type FarmDoc } from '../../lib/fv';
@@ -114,12 +116,14 @@ export default function Fruta() {
         {variants.length > 1 ? <><Text style={{ fontSize: 13, color: C.textMuted, fontWeight: '600' }}>{t('fvType')}</Text>
           <Segmented options={variants.map((x, i) => ({ value: String(i), label: x.label }))} value={String(vi)} onChange={s => setVi(+s)} /></> : null}
         {R.length > 1 ? <RangeChart key={cc + vi} points={R} unit="€/kg" label={nm} width={cw} /> : null}
+        {R.length > 1 ? <PriceView key={'pv' + cc + vi} points={R} width={cw} /> : null}
         <Text style={{ fontSize: 12, color: C.textMuted }}>{t('fvHow')}</Text>
         {cmp.length > 1 ? <>
           <SectionTitle>{t('fvOthers', countryName(cc, L))}</SectionTitle>
           <Card>{cmp.map(z => { const old = Date.now() - Date.parse(z.x.d) > 60 * DAY; return <Bar key={z.k} label={countryName(z.k, L)} value={num(z.x.v, L, 2) + ' €/kg'} sub={`${variantName(z.x.variant, L)}, ${stageName(z.x.stage, L)} · ${fmtDate(z.x.d, L)}${old ? ' · ' + t('fvOld') : ''}`} frac={z.x.v / mx} strong={z.k === cc} muted={old} />; })}</Card>
         </> : null}
       </> : <Note>{t('fvNoEu')}</Note>}
+      {isES ? <CropCalendar key={P.id} product={P.id} /> : null}
       {pLast ? <>
         <SectionTitle>{t('fvPerc')}</SectionTitle>
         <Card>
